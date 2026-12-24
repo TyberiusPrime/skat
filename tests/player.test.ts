@@ -1,0 +1,48 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { OBS_SIZE, parseNet, type NetName } from '../src/ai/net.ts';
+import { decide, type Memory } from '../src/ai/player.ts';
+import { prospects, ratePlays, type Level, type Nets } from '../src/ai/skatzero.ts';
+import { cardFromCode } from '../src/engine/cards.ts';
+import { apply, newDeal, viewFor, type Player, type View } from '../src/engine/game.ts';
+
+const nets = Object.fromEntries(
+  (Object.keys(OBS_SIZE) as NetName[]).map((n) => {
+    const f = readFileSync(new URL(`../public/models/${n}.bin`, import.meta.url));
+    return [n, parseNet(n, f.buffer.slice(f.byteOffset, f.byteOffset + f.byteLength) as ArrayBuffer)];
+  }),
+) as Nets;
+const cards = (text: string) => text.split(' ').map(cardFromCode);
+const view = (v: Partial<View>): View => ({
+  me: 0, phase: 'play', dealer: 2, hand: [], bidValue: 18, bids: [0, 0, 18], declarer: -1,
+  contract: null, skat: [], open: [], trace: [], taken: [0, 0], ...v,
+});
+
+test('an unbeatable null ouvert leaves the defenders without a chance', () => {
+  const v = view({
+    declarer: 1,
+    contract: { game: 'N', hand: false, ouvert: true, schneider: false, schwarz: false },
+    hand: cards('CA CK CT SA SK HA HK DA DK DJ'),
+    open: cards('C7 C8 S7 S8 S9 H7 H8 H9 D7 D8'),
+  });
+  assert.ok(ratePlays(nets, v)[0].chance < 0.05);
+});
+
+test('strong hands are bid, weak ones are passed', () => {
+  const limit = (hand: string) => prospects(nets, view({ phase: 'bid', bidValue: 0, bids: [0, 0, 0], hand: cards(hand) }), 20).limit;
+  assert.ok(limit('CJ SJ HJ CA CT CK CQ SA ST HA') >= 48);
+  assert.equal(limit('DK HK C7 D9 CK H9 S9 CQ ST H8'), 0);
+});
+
+test('every level plays complete deals by the rules', () => {
+  for (const level of ['leicht', 'mittel', 'schwer'] as Level[]) {
+    for (let i = 0; i < 3; i++) {
+      let s = newDeal(i as Player);
+      const memory: Memory[] = [{}, {}, {}];
+      while (s.phase !== 'done' && s.phase !== 'passed') {
+        s = apply(s, decide(nets, viewFor(s, s.turn), s.bidding.awaiting, level, memory[s.turn])); // throws on illegal moves
+      }
+    }
+  }
+});
