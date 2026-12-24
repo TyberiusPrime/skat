@@ -7,7 +7,7 @@ import type { Hint } from './ai/worker.ts';
 import { type Card, type Contract, matadors, sortHand, sumPoints, trickWinner } from './engine/cards.ts';
 import {
   type Action, type Announcement, announcementError, apply, BASE, currentTrick, type GameState, legalPlays, newDeal, next, nextBid, nullValue,
-  type Player, viewFor,
+  type Play, type Player, viewFor,
 } from './engine/game.ts';
 import { download, log, logText, watchErrors } from './log.ts';
 import { load, save, SERIES, type Settings } from './store.ts';
@@ -16,7 +16,9 @@ import { drawChart, LEVEL_NAMES, statsCsv, statsHtml } from './ui/stats.ts';
 
 const ME: Player = 0;
 const NAMES = ['Du', 'Frieda', 'Emil'];
-const SPEED = { langsam: [1100, 2400], normal: [650, 1500], schnell: [250, 800] };
+/** [pause before a computer acts, how long a finished trick stays, how long it takes to be collected] in ms */
+const SPEED = { langsam: [1100, 2300, 800], normal: [650, 1300, 550], schnell: [250, 600, 300] };
+const FLY = 260; // a card on its way to the table, see .trick .new
 
 watchErrors();
 const data = load();
@@ -32,6 +34,8 @@ const ui = {
   /** a completed trick stays on the table until this is cleared */
   lingering: false,
   thinking: false,
+  /** when the latest card was played, so that redrawing does not restart its animation */
+  playedAt: 0,
   error: '',
   loaded: 0,
   modal: '' as '' | 'menu' | 'list' | 'stats' | 'settings' | 'help' | 'last',
@@ -103,7 +107,10 @@ function perform(action: Action): void {
   const after = apply(s, action);
   if (s.phase === 'bid') ui.said[p] = describe(s, action);
   if (action.t === 'declare') ui.said = [0, 1, 2].map((i) => (i === p ? describe(s, action) : ''));
-  if (action.t === 'play') ui.said = ['', '', ''];
+  if (action.t === 'play') {
+    ui.said = ['', '', ''];
+    ui.playedAt = performance.now();
+  }
   data.state = after;
   ui.lingering = action.t === 'play' && after.trace.length % 3 === 0;
   if (after.phase === 'done' || after.phase === 'passed') record(after);
@@ -135,12 +142,14 @@ const active = (s: GameState | null): s is GameState => !!s && s.phase !== 'done
 async function loop(): Promise<void> {
   const mine = ++run;
   const current = () => mine === run;
-  const [pause, linger] = SPEED[data.settings.speed];
+  const [pause, linger, collect] = SPEED[data.settings.speed];
   render();
   try {
     while (current()) {
       if (ui.lingering) {
         await wait(linger);
+        if (!current()) return;
+        await collectTrick(collect);
         if (!current()) return;
         ui.lingering = false;
         render();
@@ -176,6 +185,28 @@ async function loop(): Promise<void> {
   }
   ui.thinking = false;
   render();
+}
+
+/** The three cards slide together and move to the pile of the player who won them. */
+async function collectTrick(duration: number): Promise<void> {
+  const cards = [...app.querySelectorAll<HTMLElement>('.trick .card')];
+  const pile = app.querySelector(`.pile[data-p="${lastTrick(data.state!).winner}"]`)?.getBoundingClientRect();
+  if (!cards.length || !pile || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const middle = app.querySelector('.trick')!.getBoundingClientRect();
+  const to = (box: { left: number; top: number; width: number; height: number }, r: DOMRect) =>
+    `${box.left + box.width / 2 - r.left - r.width / 2}px, ${box.top + box.height / 2 - r.top - r.height / 2}px`;
+  for (const card of cards) {
+    const r = card.getBoundingClientRect();
+    card.animate(
+      [
+        { transform: 'none', rotate: getComputedStyle(card).rotate },
+        { transform: `translate(${to(middle, r)}) scale(0.9)`, rotate: '0deg', offset: 0.35, easing: 'ease-in' },
+        { transform: `translate(${to(pile, r)}) scale(0.18)`, rotate: '0deg' },
+      ],
+      { duration, easing: 'ease-out', fill: 'forwards' },
+    );
+  }
+  await wait(duration);
 }
 
 function act(action: Action): void {
@@ -247,6 +278,31 @@ function tapCard(card: Card): void {
 // ---------------------------------------------------------------------------
 // Drawing the table
 
+/** The latest complete trick. */
+function lastTrick(s: GameState): { plays: Play[]; winner: Player; points: number } {
+  const end = s.trace.length - (s.trace.length % 3);
+  const plays = s.trace.slice(end - 3, end);
+  const cards = plays.map((x) => x.c);
+  return { plays, winner: plays[trickWinner(cards, s.contract!.game)].p, points: sumPoints(cards) };
+}
+
+function tricksOf(s: GameState, p: Player): number {
+  let n = 0;
+  for (let i = 0; i + 3 <= s.trace.length; i += 3) {
+    const plays = s.trace.slice(i, i + 3);
+    if (plays[trickWinner(plays.map((x) => x.c), s.contract!.game)].p === p) n++;
+  }
+  // the trick on the table is counted once it has been collected
+  return ui.lingering && lastTrick(s).winner === p ? n - 1 : n;
+}
+
+/** Tricks a player has taken; also the place where collected cards fly to. */
+function pileHtml(s: GameState, p: Player): string {
+  if (!s.contract) return '';
+  const n = tricksOf(s, p);
+  return `<span class="pile${n ? '' : ' none'}" data-p="${p}" role="img" aria-label="${n === 1 ? '1 Stich' : `${n} Stiche`}"><i></i>${n}</span>`;
+}
+
 const button = (what: string, label: string, options: { arg?: string; main?: boolean; off?: boolean; pressed?: boolean } = {}) =>
   `<button data-do="${what}"${options.arg !== undefined ? ` data-arg="${options.arg}"` : ''}${options.main ? ' class="main"' : ''}${options.off ? ' disabled' : ''}${options.pressed !== undefined ? ` aria-pressed="${options.pressed}"` : ''}>${label}</button>`;
 
@@ -274,20 +330,40 @@ function seatHtml(p: Player): string {
     ? `<div class="open">${sortHand(s.hands[p], s.contract!.game).map((c) => `<span class="card" role="img" aria-label="${cardName(c)}">${cardSvg(c)}</span>`).join('')}</div>`
     : `<div class="backs" role="img" aria-label="${s.hands[p].length} Karten">${s.hands[p].map(() => '<i></i>').join('')}</div>`;
   const busy = ui.thinking && s.turn === p;
-  return `<section class="seat p${p}${s.turn === p && active(s) ? ' turn' : ''}${s.declarer === p ? ' solo' : ''}">
-    <div class="who"><b>${NAMES[p]}</b><small>${roles.join(' · ') || '&nbsp;'}</small></div>${cards}
+  const taking = ui.lingering && lastTrick(s).winner === p;
+  return `<section class="seat p${p}${s.turn === p && active(s) && !ui.lingering ? ' turn' : ''}${taking ? ' taking' : ''}${s.declarer === p ? ' solo' : ''}">
+    <div class="line"><div class="who"><b>${NAMES[p]}</b><small>${roles.join(' · ') || '&nbsp;'}</small></div>${pileHtml(s, p)}</div>${cards}
     <div class="bubble" aria-live="polite">${ui.said[p] || (busy ? '<em class="dots"><i></i><i></i><i></i></em>' : '')}</div></section>`;
 }
 
 function trickHtml(): string {
   const s = data.state!;
   if (s.phase !== 'play' && !ui.lingering) return '';
-  const plays = ui.lingering ? s.trace.slice(-3) : currentTrick(s);
-  const winner = ui.lingering ? plays[trickWinner(plays.map((x) => x.c), s.contract!.game)].p : -1;
-  return `<div class="trick">${plays
-    .map((x, i) => `<div class="card at${x.p}${x.p === winner ? ' winner' : ''}${i === plays.length - 1 ? ' new' : ''}" role="img" aria-label="${NAMES[x.p]}: ${cardName(x.c)}">${cardSvg(x.c)}</div>`)
+  const plays = ui.lingering ? lastTrick(s).plays : currentTrick(s);
+  const winner = ui.lingering ? lastTrick(s).winner : -1;
+  const age = performance.now() - ui.playedAt;
+  return `<div class="trick${ui.lingering ? ' complete' : ''}">${plays
+    .map((x, i) => {
+      const flying = i === plays.length - 1 && age < FLY;
+      return `<div class="card at${x.p}${x.p === winner ? ' winner' : ''}${flying ? ' new' : ''}"${flying ? ` style="animation-delay:-${age.toFixed(0)}ms"` : ''} role="img" aria-label="${NAMES[x.p]}: ${cardName(x.c)}">${cardSvg(x.c)}</div>`;
+    })
     .join('')}</div>`;
 }
+
+/** What the recommended card means for the trick on the table. */
+function trickOutlook(s: GameState, card: Card): string {
+  const plays = [...currentTrick(s), { p: ME, c: card }];
+  if (plays.length === 1) return '';
+  const winner = plays[trickWinner(plays.map((x) => x.c), s.contract!.game)].p;
+  const partner = s.declarer !== ME && winner !== s.declarer;
+  if (plays.length === 3) {
+    const points = sumPoints(plays.map((x) => x.c));
+    return winner === ME ? `Der Stich gehört dir (${points} Augen).` : `Der Stich geht an ${NAMES[winner]}${partner ? ', deinen Partner' : ''} (${points} Augen).`;
+  }
+  return winner === ME ? 'Damit liegst du im Stich vorn.' : `Im Stich bleibt ${NAMES[winner]} vorn.`;
+}
+
+const gameChance = (p: number) => `Chance, das ganze Spiel zu gewinnen: ${p > 0.985 ? 'über 98' : p < 0.015 ? 'unter 2' : `etwa ${chancePercent(p)}`} %.`;
 
 function hintHtml(): string {
   const h = ui.hint;
@@ -302,10 +378,12 @@ function hintHtml(): string {
     text = `<b>${contractName(a.choice)}</b>, dazu ${a.discard.map(cardName).join(' und ')} drücken. Gewinnchance etwa ${chancePercent(a.chance)} %. Zweite Wahl: ${contractName(b.choice)} mit ${chancePercent(b.chance)} %.`;
   } else {
     const [a, b] = h.cards;
-    text = `<b>${cardName(a.move)}</b> spielen.`;
+    const same = h.cards.filter((x) => Math.abs(x.value - a.value) < 1);
     if (!b) text = `<b>${cardName(a.move)}</b> ist die einzige erlaubte Karte.`;
-    else if (Math.abs(a.value - b.value) < 1) text = `<b>${cardName(a.move)}</b> oder <b>${cardName(b.move)}</b>, beide sind etwa gleich gut.`;
-    text += ` Gewinnchance etwa ${chancePercent(a.chance)} %.`;
+    else if (same.length === h.cards.length) text = `<b>${cardName(a.move)}</b>, aber alle erlaubten Karten sind gleich gut.`;
+    else if (same.length > 1) text = `<b>${cardName(a.move)}</b> oder <b>${cardName(b.move)}</b>, beide sind gleich gut.`;
+    else text = `<b>${cardName(a.move)}</b> spielen.`;
+    text += ` ${trickOutlook(data.state!, a.move)} <span>${gameChance(a.chance)}</span>`;
   }
   return `<p class="advice" role="status">${text}</p>`;
 }
@@ -397,7 +475,11 @@ function panelHtml(): string {
 function statusHtml(): string {
   const s = data.state!;
   if (ui.loaded < 1 && !ui.error) return `<div class="loading" role="status">Computerspieler werden geladen <progress max="1" value="${ui.loaded}"></progress></div>`;
-  if (s.phase !== 'play' || ui.lingering) return '';
+  if (ui.lingering) {
+    const { winner, points } = lastTrick(s);
+    return `<p class="taken" role="status">${winner === ME ? 'Dein Stich' : `Stich für ${NAMES[winner]}`}<small>${points} Augen</small></p>`;
+  }
+  if (s.phase !== 'play') return '';
   if (ui.hint) return hintHtml();
   if (s.turn === ME) return `<p class="yours">Du bist dran</p>`;
   return '';
@@ -412,9 +494,10 @@ function handHtml(): string {
   const rated = ui.hint?.t === 'play' ? ui.hint.cards : [];
   return `<div class="hand" style="--n:${cards.length}">${cards
     .map((c) => {
-      const chance = rated.find((r) => r.move === c);
+      const cost = rated.length > 1 && rated.some((r) => r.move === c) ? Math.round(Math.abs(rated.find((r) => r.move === c)!.value - rated[0].value)) : -1;
+      const mark = cost < 0 ? '' : `<span class="cost${cost ? '' : ' top'}" title="${cost ? `kostet im Schnitt ${cost} Punkte` : 'beste Karte'}">${cost ? `−${cost}` : '★'}</span>`;
       const classes = ['card', legal.includes(c) ? '' : 'blocked', ui.selected.includes(c) ? 'up' : '', rated[0]?.move === c ? 'best' : ''];
-      return `<button class="${classes.filter(Boolean).join(' ')}" data-do="card" data-arg="${c}" aria-label="${cardName(c)}"${discarding ? ` aria-pressed="${ui.selected.includes(c)}"` : ''}${(playing && legal.includes(c)) || discarding || ui.lingering ? '' : ' aria-disabled="true"'}>${cardSvg(c)}${chance ? `<span class="chance">${chancePercent(chance.chance)} %</span>` : ''}</button>`;
+      return `<button class="${classes.filter(Boolean).join(' ')}" data-do="card" data-arg="${c}" aria-label="${cardName(c)}"${discarding ? ` aria-pressed="${ui.selected.includes(c)}"` : ''}${(playing && legal.includes(c)) || discarding || ui.lingering ? '' : ' aria-disabled="true"'}>${cardSvg(c)}${mark}</button>`;
     })
     .join('')}</div>`;
 }
@@ -427,14 +510,13 @@ function render(): void {
   const number = data.series.length + (active(s) ? 1 : 0);
   const canHint = active(s) && s.turn === ME && !ui.lingering && ui.loaded >= 1;
   const mine = s.declarer === ME ? 'Alleinspieler' : s.dealer === ME ? 'Geber' : next(s.dealer) === ME && s.phase === 'bid' ? 'Vorhand' : '';
-  const points = s.phase === 'play' && s.contract!.game !== 'N' ? `<span>Stiche: Alleinspieler ${s.tricks[0]}, Gegner ${s.tricks[1]}</span>` : '';
   app.innerHTML = `
     <header><button data-do="menu" aria-label="Menü" class="icon"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
       <span class="series">Spiel ${number}<small> von ${SERIES}</small></span>
       ${s.contract ? `<strong class="contract">${gameLabel(s.contract)}<small>${s.declarer === ME ? 'du' : NAMES[s.declarer]}, gereizt ${s.bidding.value}</small></strong>` : `<strong class="contract">${s.phase === 'bid' ? (s.bidding.value ? `Reizen: ${s.bidding.value}` : 'Reizen') : ''}</strong>`}
       <button class="totals" data-do="list" aria-label="Liste öffnen">${NAMES.map((n, p) => `<span><small>${n}</small> ${totals[p]}</span>`).join('')}</button></header>
     <main>${seatHtml(1)}${seatHtml(2)}<div class="centre">${trickHtml()}${panelHtml()}</div></main>
-    <div class="tools"><span class="me">${mine ? `<b>${mine}</b>` : ''}${ui.said[ME] ? `<span class="bubble">${ui.said[ME]}</span>` : ''}${points}</span><div class="status">${statusHtml()}</div>
+    <div class="tools${ui.lingering && lastTrick(s).winner === ME ? ' taking' : ''}"><span class="me">${mine ? `<b>${mine}</b>` : ''}${pileHtml(s, ME)}${ui.said[ME] ? `<span class="bubble">${ui.said[ME]}</span>` : ''}</span><div class="status">${statusHtml()}</div>
       ${button('last', 'Letzter Stich', { off: s.phase !== 'play' || s.trace.length < 3 })}
       ${button('hint', ui.hintBusy ? 'Rechnet …' : 'Tipp', { off: !canHint || ui.hintBusy, pressed: !!ui.hint, main: true })}</div>
     ${handHtml()}`;
@@ -476,7 +558,7 @@ function settingsHtml(): string {
 }
 
 const HELP = `<p>Du spielst mit französischem Blatt nach den Turnierregeln der Internationalen Skatordnung gegen Frieda und Emil. Die Computer sehen nur ihre eigenen Karten.</p>
-  <h3>Bedienung</h3><ul><li><b>Tipp</b> zeigt in jeder Lage den besten Zug. Beim Ausspielen steht auf jeder Karte die geschätzte Gewinnchance deiner Seite.</li>
+  <h3>Bedienung</h3><ul><li><b>Tipp</b> zeigt in jeder Lage den besten Zug. Beim Ausspielen trägt die beste Karte einen Stern. Bei den anderen steht, wie viele Punkte (Seeger-Fabian) sie im Schnitt kosten. Die Gewinnchance gilt immer für das ganze Spiel, nicht für den Stich.</li>
   <li>Nach einem Stich kannst du auf den Tisch tippen, um sofort weiterzuspielen.</li><li>Am PC: <kbd>T</kbd> Tipp, <kbd>L</kbd> letzter Stich, Karten mit <kbd>Tab</kbd> und <kbd>Enter</kbd>.</li>
   <li>Der Spielstand wird nach jeder Karte gespeichert.</li></ul>
   <h3>Wenn etwas nicht stimmt</h3><p>Das Fehlerprotokoll enthält die letzten Spielzüge und Fehler. Es bleibt auf diesem Gerät, bis du es sicherst und weitergibst.</p><div class="actions"><button data-do="log">Fehlerprotokoll sichern</button></div>
@@ -495,11 +577,9 @@ function openModal(which: typeof ui.modal): void {
   else if (which === 'settings') [title, body] = ['Einstellungen', settingsHtml()];
   else if (which === 'help') [title, body] = ['Hilfe', HELP];
   else if (which === 'last') {
-    const end = s.trace.length - (s.trace.length % 3);
-    const trick = s.trace.slice(end - 3, end);
-    const winner = trick[trickWinner(trick.map((x) => x.c), s.contract!.game)].p;
+    const { plays: trick, winner, points } = lastTrick(s);
     title = 'Letzter Stich';
-    body = `<div class="lasttrick">${trick.map((x) => `<figure><span class="card${x.p === winner ? ' winner' : ''}" role="img" aria-label="${cardName(x.c)}">${cardSvg(x.c)}</span><figcaption>${NAMES[x.p]}</figcaption></figure>`).join('')}</div><p>${winner === ME ? 'Dein Stich' : `Stich für ${NAMES[winner]}`}, ${sumPoints(trick.map((x) => x.c))} Augen.</p>`;
+    body = `<div class="lasttrick">${trick.map((x) => `<figure><span class="card${x.p === winner ? ' winner' : ''}" role="img" aria-label="${cardName(x.c)}">${cardSvg(x.c)}</span><figcaption>${NAMES[x.p]}</figcaption></figure>`).join('')}</div><p>${winner === ME ? 'Dein Stich' : `Stich für ${NAMES[winner]}`}, ${points} Augen.</p>`;
   }
   dialog.className = which;
   dialog.innerHTML = `<div class="head"><h2>${title}</h2><button data-do="close" class="icon" aria-label="Schließen"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div class="body">${body}</div>`;

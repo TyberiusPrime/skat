@@ -116,12 +116,28 @@ main { position: relative; display: grid; grid-template-columns: 1fr 1fr; align-
 .centre > * { grid-area: 1 / 1; pointer-events: auto; }
 .trick { position: relative; width: calc(var(--w) * 2.3); height: calc(var(--w) * 1.95); pointer-events: none; }
 .trick .card { position: absolute; }
-.trick .at0 { left: 28%; bottom: 0; z-index: 1; --from: 0, 60px; }
-.trick .at1 { left: 0; top: 0; rotate: -7deg; --from: -70px, -20px; }
-.trick .at2 { right: 0; top: 0; rotate: 7deg; --from: 70px, -20px; }
-.trick .new { animation: fly 0.22s ease-out; }
-@keyframes fly { from { transform: translate(var(--from)); opacity: 0; } }
-.winner { box-shadow: 0 0 0 4px var(--brass); }
+.trick .at0 { left: 28%; bottom: 0; z-index: 1; --from: 0, 150px; }
+.trick .at1 { left: 0; top: 0; rotate: -7deg; --from: -190px, -50px; }
+.trick .at2 { right: 0; top: 0; rotate: 7deg; --from: 190px, -50px; }
+.trick .new { animation: fly 0.26s ease-out; }
+@keyframes fly { from { transform: translate(var(--from)) scale(0.75); opacity: 0; } }
+.winner { box-shadow: 0 0 0 5px var(--brass); }
+.trick.complete .winner { z-index: 2; animation: lift 0.35s 0.2s ease-out both; }
+.trick.complete .card:not(.winner) .face { animation: fade 0.35s 0.2s both; }
+@keyframes lift { from { box-shadow: 0 0 0 0 var(--brass); } 60% { transform: scale(1.12); } to { transform: scale(1.06); } }
+@keyframes fade { to { filter: brightness(0.6); } }
+
+/* tricks taken */
+.line { display: flex; align-items: center; gap: 8px; }
+.p2 .line { flex-direction: row-reverse; }
+.pile { display: inline-flex; align-items: center; gap: 7px; font-weight: 700; font-variant-numeric: tabular-nums; border-radius: 8px; padding: 4px 8px; }
+.pile i { width: 19px; height: 26px; border-radius: 3px; border: 2px solid #fffefb; background: #9b2335; box-shadow: 3px -2px 0 -1px #fffefb; }
+.pile.none { opacity: 0.45; }
+.taking .pile { opacity: 1; background: var(--brass); color: #2b1d00; animation: pulse 0.5s 0.25s ease-in-out 2; }
+.taking .who { background: rgb(255 255 255 / 0.16); }
+@keyframes pulse { 50% { transform: scale(1.25); } }
+.taken { font-size: 22px; font-weight: 700; color: var(--brass); }
+.taken small { margin-left: 10px; color: var(--chalk); font-size: 17px; font-weight: 400; }
 
 /* questions to the player, result */
 .panel { width: min(620px, 94vw); max-height: 100%; overflow: auto; padding: 16px 20px; border-radius: 12px; background: var(--paper); color: var(--ink); text-align: center; display: grid; gap: 12px; box-shadow: 0 8px 30px rgb(0 0 0 / 0.4); }
@@ -159,8 +175,8 @@ progress { accent-color: var(--brass); width: 120px; }
 @media (hover: hover) { .hand .card:not([aria-disabled]):hover { transform: translateY(-10px); } }
 .hand .card.up { transform: translateY(-16px); box-shadow: none; }
 .hand .card.best .face .paper { stroke: var(--brass); stroke-width: 9; }
-.chance { position: absolute; left: 0; bottom: 6%; padding: 2px 6px; border-radius: 0 6px 6px 0; background: var(--ink); color: #fff; font-size: 15px; font-weight: 700; white-space: nowrap; }
-.best .chance { background: var(--brass); color: #2b1d00; }
+.cost { position: absolute; left: 0; bottom: 6%; padding: 2px 6px; border-radius: 0 6px 6px 0; background: var(--ink); color: #fff; font-size: 16px; font-weight: 700; white-space: nowrap; }
+.cost.top { background: var(--brass); color: #2b1d00; }
 
 /* dialogs */
 dialog { width: min(680px, 96vw); max-height: 92vh; max-height: 92dvh; padding: 0; border: 0; border-radius: 12px; background: var(--paper); color: var(--ink); overflow: auto; overscroll-behavior: contain; }
@@ -227,7 +243,7 @@ td.changed { font-weight: 700; }
   .panel { padding: 12px; }
   .games { gap: 6px; }
   .games button { padding: 6px; }
-  .chance { font-size: 12px; padding: 1px 3px; }
+  .cost { font-size: 12px; padding: 1px 3px; }
 }
 /* low: small laptops, phones held sideways */
 @media (max-height: 640px) {
