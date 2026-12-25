@@ -1,7 +1,7 @@
 // The computer player: SkatZero's networks for discarding and card play, and its bidding method
 // (try many possible skats, take the value of the best game). Works on a View, so it cannot peek.
 
-import { type Card, type Contract, fullDeck, group, legalCards, matadors, rankOf, trickWinner } from '../engine/cards.ts';
+import { type Card, type Contract, fullDeck, group, interchangeable, legalCards, matadors, rankOf, trickWinner } from '../engine/cards.ts';
 import { type Announcement, BASE, BID_VALUES, currentTrick, next, nullValue, type Player, type View } from '../engine/game.ts';
 import { encode, knownPoints, type NetInput } from './features.ts';
 import { evaluate, OBS_SIZE, type Net, type NetName } from './net.ts';
@@ -211,6 +211,17 @@ export function ratePlays(nets: Nets, v: View): Rated<Card>[] {
     .sort((x, y) => (defender ? x.value - y.value : y.value - x.value));
   const first = economical(v, rated, rated[0]);
   return [first, ...rated.filter((r) => r !== first)];
+}
+
+/** For suggestions: cards that do the same job get the same rating, whatever the networks think. */
+export function equalise(v: View, rated: Rated<Card>[]): Rated<Card>[] {
+  // the cards of the current trick still count, it matters which of them is beaten
+  const past = v.trace.slice(0, v.trace.length - (v.trace.length % 3)).map((x) => x.c);
+  const gone = new Set([...v.hand, ...v.skat, ...past]);
+  return rated.map((r) => {
+    const { value, chance } = rated.find((x) => interchangeable(x.move, r.move, v.contract!.game, gone))!;
+    return { ...r, value, chance };
+  });
 }
 
 export function choosePlay(nets: Nets, v: View, level: Level, random: Random = Math.random): Card {

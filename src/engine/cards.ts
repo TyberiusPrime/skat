@@ -51,6 +51,17 @@ export function trickWinner(cards: readonly Card[], game: Contract): number {
   return best;
 }
 
+/**
+ * Do two cards of one hand do exactly the same job? True if they count the same and every card
+ * ranking between them is `gone`: in the same hand, or out of play.
+ */
+export function interchangeable(a: Card, b: Card, game: Contract, gone: ReadonlySet<Card>): boolean {
+  if (group(a, game) !== group(b, game)) return false;
+  if (game !== 'N' && pointsOf(a) !== pointsOf(b)) return false;
+  const [low, high] = [strength(a, game), strength(b, game)].sort((x, y) => x - y);
+  return fullDeck().every((c) => gone.has(c) || group(c, game) !== group(a, game) || strength(c, game) <= low || strength(c, game) >= high);
+}
+
 /** Number of matadors ("mit" / "ohne" n). `cards` = the declarer's ten cards plus the skat. */
 export function matadors(cards: readonly Card[], game: Contract): { count: number; withTop: boolean } {
   const trumps = [31, 23, 15, 7];

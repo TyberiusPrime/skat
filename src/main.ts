@@ -386,10 +386,12 @@ function hintHtml(): string {
     text = `<b>${contractName(a.choice)}</b>, dazu ${a.discard.map(cardName).join(' und ')} drücken. Spielgewinnchance: etwa ${chancePercent(a.chance)} %. Zweite Wahl: ${contractName(b.choice)} mit ${chancePercent(b.chance)} %.`;
   } else {
     const [a, b] = h.cards;
-    const same = h.cards.filter((x) => Math.abs(x.value - a.value) < EQUAL);
+    const twins = h.cards.filter((x) => x.value === a.value); // see equalise()
+    const best = twins.map((x) => `<b>${cardName(x.move)}</b>`).join(' oder ') + (twins.length > 1 ? ' spielen, das ist gleichwertig.' : ' spielen.');
+    const similar = h.cards.some((x) => x.value !== a.value && Math.abs(x.value - a.value) < EQUAL);
     if (!b) text = `<b>${cardName(a.move)}</b> ist die einzige erlaubte Karte.`;
-    else if (same.length > 1 && (a.chance > 0.985 || a.chance < 0.015)) text = `<b>${cardName(a.move)}</b> spielen. Das Spiel ist praktisch entschieden, so hältst du deine Augen zusammen.`;
-    else text = `<b>${cardName(a.move)}</b> spielen.${same.length > 1 ? ' Mit ≈ markierte Karten sind etwa gleich gut.' : ''}`;
+    else if (similar && (a.chance > 0.985 || a.chance < 0.015)) text = `${best} Das Spiel ist praktisch entschieden, so hältst du deine Augen zusammen.`;
+    else text = `${best}${similar ? ' Mit ≈ markierte Karten sind etwa gleich gut.' : ''}`;
     text += ` ${trickOutlook(data.state!, a.move)} <span>${gameChance(a.chance)}</span>`;
   }
   return `<p class="advice" role="status">${text}</p>`;
@@ -505,7 +507,7 @@ function handHtml(): string {
       const own = rated.length > 1 ? rated.find((r) => r.move === c) : undefined;
       const cost = own ? Math.abs(own.value - rated[0].value) : 0;
       let mark = '';
-      if (own === rated[0] && own) mark = '<span class="cost top" title="beste Karte">★</span>';
+      if (own && own.value === rated[0].value) mark = '<span class="cost top" title="beste Karte">★</span>';
       else if (own && cost < EQUAL) mark = '<span class="cost" title="etwa gleich gut">≈</span>';
       else if (own) mark = `<span class="cost" title="kostet im Schnitt ${Math.round(cost)} Punkte">−${Math.round(cost)}</span>`;
       const classes = ['card', legal.includes(c) ? '' : 'blocked', ui.selected.includes(c) ? 'up' : '', rated[0]?.move === c ? 'best' : ''];

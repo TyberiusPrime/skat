@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { OBS_SIZE, parseNet, type NetName } from '../src/ai/net.ts';
 import { decide, type Memory } from '../src/ai/player.ts';
-import { prospects, ratePlays, type Level, type Nets } from '../src/ai/skatzero.ts';
+import { equalise, prospects, ratePlays, type Level, type Nets } from '../src/ai/skatzero.ts';
 import { cardFromCode } from '../src/engine/cards.ts';
 import { apply, newDeal, viewFor, type Player, type View } from '../src/engine/game.ts';
 
@@ -58,4 +58,25 @@ test('no ten is wasted on a lost trick when a lower card will do', () => {
     });
     assert.equal(ratePlays(nets, v)[0].move, cardFromCode('DQ'));
   }
+});
+
+test('cards that do the same job are rated the same', () => {
+  const contract = { game: 'D', hand: false, ouvert: false, schneider: false, schwarz: false } as const;
+  const v = view({ declarer: 0, contract, hand: cards('CJ SJ DK DQ D9 D8 CQ ST'), skat: cards('H7 H8') });
+  const trace = cards('S7 S8 S9 CA C7 C8').map((c, i) => ({ p: (i % 3) as Player, c }));
+  const value = (extra: Partial<View>) => {
+    const w = { ...v, trace, ...extra };
+    const rated = equalise(w, ratePlays(nets, w));
+    return (code: string) => rated.find((r) => r.move === cardFromCode(code))!.value;
+  };
+  const a = value({});
+  assert.equal(a('CJ'), a('SJ'));
+  assert.equal(a('D9'), a('D8'));
+  assert.notEqual(a('DK'), a('DQ')); // different points
+  assert.notEqual(a('DQ'), a('D9'));
+  const hand = cards('CJ HJ DK DQ D9 D8 CQ ST');
+  const b = value({ hand });
+  assert.notEqual(b('CJ'), b('HJ')); // the jack of spades is still out
+  const c = value({ hand, trace: [...trace, ...cards('DA SJ DT').map((x, i) => ({ p: i as Player, c: x }))] });
+  assert.equal(c('CJ'), c('HJ'));
 });

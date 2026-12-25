@@ -3,7 +3,7 @@
 import type { Action, View } from '../engine/game.ts';
 import { decide, type Memory } from './player.ts';
 import { OBS_SIZE, parseNet, type NetName } from './net.ts';
-import { handOrSkat, LEVELS, prospects, rateGames, ratePlays, type GameAdvice, type HandAdvice, type Level, type Nets, type Rated } from './skatzero.ts';
+import { equalise, handOrSkat, LEVELS, prospects, rateGames, ratePlays, type GameAdvice, type HandAdvice, type Level, type Nets, type Rated } from './skatzero.ts';
 
 export type Hint =
   | { t: 'bid'; limit: number; game: GameAdvice['choice'] }
@@ -53,7 +53,7 @@ function hint(n: Nets, view: View): Hint {
     case 'declare':
       return view.hand.length === 10 ? { t: 'skat', advice: handOrSkat(n, view, skats) } : { t: 'declare', games: rateGames(n, view) };
     case 'play':
-      return { t: 'play', cards: ratePlays(n, view) };
+      return { t: 'play', cards: equalise(view, ratePlays(n, view)) };
     default:
       throw new Error(`Kein Tipp in Phase ${view.phase}`);
   }
