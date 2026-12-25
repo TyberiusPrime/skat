@@ -13,6 +13,7 @@ import {
 import { download, log, logText, watchErrors } from './log.ts';
 import { load, save, SERIES, type Settings } from './store.ts';
 import { cardName, cardSvg, contractName, suitIcon, symbols } from './ui/cards.ts';
+import { loadPictures } from './ui/faces.ts';
 import { reviewHtml, reviewSteps, reviewTitle } from './ui/review.ts';
 import { drawChart, LEVEL_NAMES, statsCsv, statsHtml } from './ui/stats.ts';
 
@@ -47,6 +48,7 @@ const ui = {
 
 const app = document.querySelector<HTMLElement>('#app')!;
 document.body.insertAdjacentHTML('afterbegin', symbols);
+loadPictures().catch((e) => log('FEHLER Kartenbilder', e));
 const dialog = document.querySelector<HTMLDialogElement>('dialog')!;
 
 const brain = new Brain((share) => {

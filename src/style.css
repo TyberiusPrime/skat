@@ -88,12 +88,15 @@ header small { color: var(--dim); font-weight: 400; font-size: 14px; }
 .face .paper { fill: #fffefb; stroke: #a9aea9; stroke-width: 1.5; }
 .face text { font: 700 38px Georgia, 'Times New Roman', serif; text-anchor: middle; }
 .face text.ten { font-size: 33px; letter-spacing: -3px; }
-.face .frame { fill: none; stroke: #9aa19c; stroke-width: 1.5; }
-.face .gold { fill: #eab23a; stroke: #6d4d0d; stroke-width: 1.5; stroke-linejoin: round; }
-.face .skin { fill: #f9dfc6; stroke: #5b4030; stroke-width: 1.5; }
-.face .hair { fill: #7b4a26; }
-.face .line { fill: none; stroke: #4a3325; stroke-width: 1.8; stroke-linecap: round; }
-.face circle { fill: #2a1c14; }
+.court { position: relative; background: #fffefb; border-radius: 6.5% / 4.6%; }
+.court > * { position: absolute; }
+.court svg { inset: 0; width: 100%; height: 100%; }
+.court .paper { fill: none; }
+.court court-picture { left: 20%; top: 7.15%; width: 60%; height: 42.15%; }
+.court court-picture + court-picture { top: auto; bottom: 7.15%; rotate: 180deg; }
+.court img { display: block; width: 100%; height: 100%; }
+.face .frame { fill: none; stroke: #2b2a28; stroke-width: 1.4; }
+.face .belt { fill: #e2ae35; stroke: #1c1a18; stroke-width: 1.8; }
 
 /* opponents and trick */
 main { position: relative; display: grid; grid-template-columns: 1fr 1fr; align-items: start; padding: 10px 14px; }

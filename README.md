@@ -29,7 +29,12 @@ npm run selfplay -- 30 schwer mittel leicht   # computers against each other
 | `src/ai/features.ts` | input encoding of SkatZero |
 | `src/ai/skatzero.ts` | bidding, discarding, card play, levels |
 | `src/main.ts`, `src/ui/` | table, dialogs, cards, statistics |
-| `tools/` | convert the networks, create the reference data for the tests |
+| `tools/` | convert the networks, create the reference data for the tests, crop the court cards |
+
+## Pictures
+
+The court cards in `public/faces/` were made with an image generator (Nano Banana) and cropped with
+`tools/faces.py`. Everything else on the cards is drawn in `src/ui/cards.ts`.
 
 ## Publishing
 
