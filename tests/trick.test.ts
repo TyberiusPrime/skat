@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { OBS_SIZE, parseNet, type NetName } from '../src/ai/net.ts';
-import { choosePlay, type Nets } from '../src/ai/skatzero.ts';
+import type { Nets } from '../src/ai/skatzero.ts';
 import { guessHands, trickChance } from '../src/ai/trick.ts';
 import { cardFromCode, fullDeck, group } from '../src/engine/cards.ts';
-import { apply, newDeal, viewFor, type Player, type View } from '../src/engine/game.ts';
+import { apply, legalPlays, newDeal, viewFor, type Player, type View } from '../src/engine/game.ts';
 
 const nets = Object.fromEntries(
   (Object.keys(OBS_SIZE) as NetName[]).map((n) => {
@@ -30,7 +30,8 @@ test('tricks that are decided by the cards are called certain', () => {
 });
 
 test('guessed hands agree with everything the player knows', () => {
-  for (let i = 0; i < 12; i++) {
+  // the discards here are not sensible and often contain jacks
+  for (let i = 0; i < 60; i++) {
     let s = newDeal((i % 3) as Player);
     for (const t of ['pass', 'pass', 'bid', i % 2 ? 'hand' : 'pickup'] as const) s = apply(s, { t });
     const game = i % 4 < 2 ? 'S' : 'N';
@@ -48,7 +49,7 @@ test('guessed hands agree with everything the player knows', () => {
         const lead = group(s.trace[k - (k % 3)].c, game);
         if (p !== v.me && group(c, game) !== lead) assert.ok(!guess[p].some((x) => group(x, game) === lead));
       });
-      s = apply(s, { t: 'play', card: choosePlay(nets, v, 'mittel') });
+      s = apply(s, { t: 'play', card: legalPlays(s)[Math.floor(Math.random() * legalPlays(s).length)] });
     }
   }
 });
