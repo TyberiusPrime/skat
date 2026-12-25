@@ -401,7 +401,7 @@ function hintHtml(): string {
     else text = `${best}${similar ? ' Mit ≈ markierte Karten sind etwa gleich gut.' : ''}`;
     text += ` ${trickOutlook(data.state!, a.move, h.trick)} <span>${gameChance(a.chance)}</span>`;
   }
-  return `<p class="advice" role="status">${text}</p>`;
+  return `<p class="advice" role="status">${text.replaceAll(' %', '&nbsp;%')}</p>`;
 }
 
 function bidPanel(s: GameState): string {
