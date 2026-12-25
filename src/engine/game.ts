@@ -50,6 +50,8 @@ export interface GameState {
   hands: Card[][];
   /** the two face-down cards: dealt skat, later the discard */
   skat: Card[];
+  /** the skat as it was dealt, only for looking back; missing in deals saved by older versions */
+  dealt?: Card[];
   bidding: Bidding;
   /** highest value each player has named or held, 0 = none */
   bids: number[];
@@ -97,6 +99,7 @@ export function newDeal(dealer: Player, random: () => number = Math.random): Gam
     turn: middle,
     hands: [deck.slice(0, 10), deck.slice(10, 20), deck.slice(20, 30)],
     skat: deck.slice(30),
+    dealt: deck.slice(30),
     bidding: { bidder: middle, holder: next(dealer), stage: 0, awaiting: 'bid', value: 0 },
     bids: [0, 0, 0],
     declarer: -1,

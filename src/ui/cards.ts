@@ -5,7 +5,7 @@ import type { Announcement } from '../engine/game.ts';
 
 export const SUIT_KEYS = ['karo', 'herz', 'pik', 'kreuz'] as const;
 export const SUIT_NAMES = ['Karo', 'Herz', 'Pik', 'Kreuz'];
-const INDEX = ['7', '8', '9', 'D', 'K', '10', 'A', 'B'];
+export const INDEX = ['7', '8', '9', 'D', 'K', '10', 'A', 'B'];
 const RANK_NAMES = ['7', '8', '9', 'Dame', 'König', '10', 'Ass', 'Bube'];
 
 export const cardName = (c: Card): string => `${SUIT_NAMES[suitOf(c)]} ${RANK_NAMES[rankOf(c)]}`;

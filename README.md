@@ -6,6 +6,7 @@ offline after the first visit. No account, no server; everything stays on the de
 
 - three levels of strength
 - **Tipp**: best move in every phase, with an estimated winning chance for each card
+- **Rückblick**: replay of a finished deal with all hands open
 - statistics by level and game, score curve, CSV export
 - the game is saved after every card; an error log can be exported from *Hilfe*
 

@@ -12,6 +12,7 @@ import {
 import { download, log, logText, watchErrors } from './log.ts';
 import { load, save, SERIES, type Settings } from './store.ts';
 import { cardName, cardSvg, contractName, suitIcon, symbols } from './ui/cards.ts';
+import { reviewHtml, reviewSteps, reviewTitle } from './ui/review.ts';
 import { drawChart, LEVEL_NAMES, statsCsv, statsHtml } from './ui/stats.ts';
 
 const ME: Player = 0;
@@ -38,7 +39,8 @@ const ui = {
   playedAt: 0,
   error: '',
   loaded: 0,
-  modal: '' as '' | 'menu' | 'list' | 'stats' | 'settings' | 'help' | 'last',
+  modal: '' as '' | 'menu' | 'list' | 'stats' | 'settings' | 'help' | 'last' | 'review',
+  reviewAt: 0, // position in the review
   statsFilter: 'alle',
 };
 
@@ -436,7 +438,8 @@ function declarePanel(s: GameState): string {
 function resultPanel(s: GameState): string {
   const last = data.series.length >= SERIES;
   const nextButton = button('next', last ? 'Neue Serie beginnen' : 'Nächstes Spiel', { main: true });
-  if (s.phase === 'passed') return `<h2>Eingepasst</h2><p>Niemand wollte spielen.</p><div class="row">${nextButton}</div>`;
+  const reviewButton = button('review', 'Rückblick', { arg: '0' });
+  if (s.phase === 'passed') return `<h2>Eingepasst</h2><p>Niemand wollte spielen.</p><div class="row">${reviewButton}${nextButton}</div>`;
   const r = s.result!;
   const a = s.contract!;
   const solo = s.declarer === ME;
@@ -458,7 +461,7 @@ function resultPanel(s: GameState): string {
   return `<h2>${title}</h2><p><b>${contractName(a)}</b> von ${solo ? 'dir' : NAMES[s.declarer]}. ${points}</p><p class="note">${sum}</p>
     <div class="scores">${NAMES.map((n, p) => `<span>${n} <b>${signed(r.scores[p])}</b></span>`).join('')}</div>
     <div class="skat"><span>Skat</span>${s.skat.map((c) => `<span class="card" role="img" aria-label="${cardName(c)}">${cardSvg(c)}</span>`).join('')}</div>
-    <div class="row">${button('list', 'Liste')}${nextButton}</div>`;
+    <div class="row">${button('list', 'Liste')}${reviewButton}${nextButton}</div>`;
 }
 
 const signed = (n: number) => (n > 0 ? `+${n}` : String(n).replace('-', '−'));
@@ -568,7 +571,7 @@ function settingsHtml(): string {
 
 const HELP = `<p>Du spielst mit französischem Blatt nach den Turnierregeln der Internationalen Skatordnung gegen Frieda und Emil. Die Computer sehen nur ihre eigenen Karten.</p>
   <h3>Bedienung</h3><ul><li><b>Tipp</b> zeigt in jeder Lage den besten Zug. Beim Ausspielen trägt die beste Karte einen Stern, etwa gleich gute ein ≈. Bei den anderen steht, wie viele Punkte (Seeger-Fabian) sie im Schnitt kosten. Die Spielgewinnchance gilt für das ganze Spiel, nicht für den Stich.</li>
-  <li>Nach einem Stich kannst du auf den Tisch tippen, um sofort weiterzuspielen.</li><li>Am PC: <kbd>T</kbd> Tipp, <kbd>L</kbd> letzter Stich, Karten mit <kbd>Tab</kbd> und <kbd>Enter</kbd>.</li>
+  <li>Nach einem Stich kannst du auf den Tisch tippen, um sofort weiterzuspielen.</li><li><b>Rückblick</b> nach dem Spiel zeigt alle Karten offen und jeden Stich noch einmal, Karte für Karte.</li><li>Am PC: <kbd>T</kbd> Tipp, <kbd>L</kbd> letzter Stich, Karten mit <kbd>Tab</kbd> und <kbd>Enter</kbd>, im Rückblick <kbd>←</kbd> und <kbd>→</kbd>.</li>
   <li>Der Spielstand wird nach jeder Karte gespeichert.</li></ul>
   <h3>Wenn etwas nicht stimmt</h3><p>Das Fehlerprotokoll enthält die letzten Spielzüge und Fehler. Es bleibt auf diesem Gerät, bis du es sicherst und weitergibst.</p><div class="actions"><button data-do="log">Fehlerprotokoll sichern</button></div>
   <h3>Über</h3><p>Die Computerspieler nutzen <a href="https://github.com/Jimboom7/SkatZero" target="_blank" rel="noopener">SkatZero</a> (MIT-Lizenz). ${__VERSION__}.</p>`;
@@ -585,6 +588,7 @@ function openModal(which: typeof ui.modal): void {
   else if (which === 'stats') [title, body] = ['Statistik', statsHtml(data.history, ui.statsFilter)];
   else if (which === 'settings') [title, body] = ['Einstellungen', settingsHtml()];
   else if (which === 'help') [title, body] = ['Hilfe', HELP];
+  else if (which === 'review') [title, body] = [reviewTitle(s, NAMES), reviewHtml(s, ui.reviewAt, NAMES)];
   else if (which === 'last') {
     const { plays: trick, winner, points } = lastTrick(s);
     title = 'Letzter Stich';
@@ -595,6 +599,17 @@ function openModal(which: typeof ui.modal): void {
   if (!dialog.open) dialog.showModal();
   const chart = dialog.querySelector<HTMLElement>('#chart');
   if (chart) drawChart(chart, data.history, ui.statsFilter);
+}
+
+/** Show position `at` of the finished deal. */
+function showReview(at: number): void {
+  const s = data.state;
+  if (!s || active(s) || at < 0 || at >= reviewSteps(s).length) return;
+  const label = dialog.open && dialog.contains(document.activeElement) ? document.activeElement!.textContent : null;
+  ui.reviewAt = at;
+  openModal('review');
+  // the buttons were redrawn: keep the focus on the one just used
+  [...dialog.querySelectorAll<HTMLElement>('.steps button:enabled')].find((b) => b.textContent === label)?.focus({ preventScroll: true });
 }
 
 function changeSetting(arg: string): void {
@@ -656,6 +671,8 @@ function command(what: string, arg: string): void {
     case 'help':
     case 'last':
       return openModal(what);
+    case 'review':
+      return showReview(Number(arg));
     case 'set':
       return changeSetting(arg);
     case 'close':
@@ -679,14 +696,19 @@ function command(what: string, arg: string): void {
 
 document.addEventListener('click', (e) => {
   const target = e.target as Element;
-  const hit = target.closest<HTMLButtonElement>('button[data-do]');
+  const hit = target.closest<HTMLElement>('button[data-do], tr[data-do]');
   if (hit) return command(hit.dataset.do!, hit.dataset.arg ?? '');
   if (target === dialog) dialog.close();
   else if (ui.lingering && target.closest('main')) skipWait?.();
 });
 
 document.addEventListener('keydown', (e) => {
-  if (dialog.open || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (dialog.open && ui.modal === 'review' && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
+    e.preventDefault();
+    return showReview(ui.reviewAt + (e.key === 'ArrowRight' ? 1 : -1));
+  }
+  if (dialog.open) return;
   if (e.key === 't') void askHint();
   if (e.key === 'l' && data.state?.phase === 'play' && data.state.trace.length >= 3) openModal('last');
 });
