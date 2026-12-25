@@ -46,3 +46,16 @@ test('every level plays complete deals by the rules', () => {
     }
   }
 });
+
+test('no ten is wasted on a lost trick when a lower card will do', () => {
+  // third hand, the declarer (1) is ahead with the ace: queen, not ten
+  for (const taken of [[0, 0], [70, 10], [10, 70]] as [number, number][]) {
+    const v = view({
+      declarer: 1, taken,
+      contract: { game: 'H', hand: false, ouvert: false, schneider: false, schwarz: false },
+      hand: cards('DT DQ CK C8 S9'),
+      trace: [{ p: 1, c: cardFromCode('DA') }, { p: 2, c: cardFromCode('D7') }],
+    });
+    assert.equal(ratePlays(nets, v)[0].move, cardFromCode('DQ'));
+  }
+});

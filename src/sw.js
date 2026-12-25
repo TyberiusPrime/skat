@@ -6,6 +6,7 @@ const MODELS = 'skat-models-__MODELS__';
 const APP = `skat-app-${VERSION}`;
 
 self.addEventListener('install', (event) => {
+  self.skipWaiting(); // the page switches over between two deals
   event.waitUntil(
     (async () => {
       const app = await caches.open(APP);

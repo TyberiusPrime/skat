@@ -2,7 +2,7 @@
 
 import './style.css';
 import { Brain } from './ai/client.ts';
-import type { GameChoice } from './ai/skatzero.ts';
+import { EQUAL, type GameChoice } from './ai/skatzero.ts';
 import type { Hint } from './ai/worker.ts';
 import { type Card, type Contract, matadors, sortHand, sumPoints, trickWinner } from './engine/cards.ts';
 import {
@@ -54,6 +54,7 @@ const brain = new Brain((share) => {
 // ---------------------------------------------------------------------------
 // Course of the game
 
+let updated = false; // a newer version has been downloaded
 let run = 0; // raising it stops a running loop
 let skipWait: (() => void) | null = null;
 
@@ -67,6 +68,11 @@ const wait = (ms: number) =>
   });
 
 function startDeal(): void {
+  if (updated) {
+    // switch between two deals, where nothing can get lost
+    sessionStorage.setItem('skat.update', '1');
+    return location.reload();
+  }
   if (data.series.length >= SERIES) data.series = [];
   data.state = newDeal((data.series.length % 3) as Player);
   data.memory = [{}, {}, {}];
@@ -363,7 +369,7 @@ function trickOutlook(s: GameState, card: Card): string {
   return winner === ME ? 'Damit liegst du im Stich vorn.' : `Im Stich bleibt ${NAMES[winner]} vorn.`;
 }
 
-const gameChance = (p: number) => `Chance, das ganze Spiel zu gewinnen: ${p > 0.985 ? 'über 98' : p < 0.015 ? 'unter 2' : `etwa ${chancePercent(p)}`} %.`;
+const gameChance = (p: number) => `Spielgewinnchance: ${p > 0.985 ? 'über 98' : p < 0.015 ? 'unter 2' : `etwa ${chancePercent(p)}`} %.`;
 
 function hintHtml(): string {
   const h = ui.hint;
@@ -375,14 +381,13 @@ function hintHtml(): string {
     text = h.advice.hand ? `<b>${contractName({ ...h.advice.choice, hand: true })}</b> spielen.` : 'Den <b>Skat aufnehmen</b>.';
   } else if (h.t === 'declare') {
     const [a, b] = h.games;
-    text = `<b>${contractName(a.choice)}</b>, dazu ${a.discard.map(cardName).join(' und ')} drücken. Gewinnchance etwa ${chancePercent(a.chance)} %. Zweite Wahl: ${contractName(b.choice)} mit ${chancePercent(b.chance)} %.`;
+    text = `<b>${contractName(a.choice)}</b>, dazu ${a.discard.map(cardName).join(' und ')} drücken. Spielgewinnchance: etwa ${chancePercent(a.chance)} %. Zweite Wahl: ${contractName(b.choice)} mit ${chancePercent(b.chance)} %.`;
   } else {
     const [a, b] = h.cards;
-    const same = h.cards.filter((x) => Math.abs(x.value - a.value) < 1);
+    const same = h.cards.filter((x) => Math.abs(x.value - a.value) < EQUAL);
     if (!b) text = `<b>${cardName(a.move)}</b> ist die einzige erlaubte Karte.`;
-    else if (same.length === h.cards.length) text = `<b>${cardName(a.move)}</b>, aber alle erlaubten Karten sind gleich gut.`;
-    else if (same.length > 1) text = `<b>${cardName(a.move)}</b> oder <b>${cardName(b.move)}</b>, beide sind gleich gut.`;
-    else text = `<b>${cardName(a.move)}</b> spielen.`;
+    else if (same.length > 1 && (a.chance > 0.985 || a.chance < 0.015)) text = `<b>${cardName(a.move)}</b> spielen. Das Spiel ist praktisch entschieden, so hältst du deine Augen zusammen.`;
+    else text = `<b>${cardName(a.move)}</b> spielen.${same.length > 1 ? ' Mit ≈ markierte Karten sind etwa gleich gut.' : ''}`;
     text += ` ${trickOutlook(data.state!, a.move)} <span>${gameChance(a.chance)}</span>`;
   }
   return `<p class="advice" role="status">${text}</p>`;
@@ -494,8 +499,12 @@ function handHtml(): string {
   const rated = ui.hint?.t === 'play' ? ui.hint.cards : [];
   return `<div class="hand" style="--n:${cards.length}">${cards
     .map((c) => {
-      const cost = rated.length > 1 && rated.some((r) => r.move === c) ? Math.round(Math.abs(rated.find((r) => r.move === c)!.value - rated[0].value)) : -1;
-      const mark = cost < 0 ? '' : `<span class="cost${cost ? '' : ' top'}" title="${cost ? `kostet im Schnitt ${cost} Punkte` : 'beste Karte'}">${cost ? `−${cost}` : '★'}</span>`;
+      const own = rated.length > 1 ? rated.find((r) => r.move === c) : undefined;
+      const cost = own ? Math.abs(own.value - rated[0].value) : 0;
+      let mark = '';
+      if (own === rated[0] && own) mark = '<span class="cost top" title="beste Karte">★</span>';
+      else if (own && cost < EQUAL) mark = '<span class="cost" title="etwa gleich gut">≈</span>';
+      else if (own) mark = `<span class="cost" title="kostet im Schnitt ${Math.round(cost)} Punkte">−${Math.round(cost)}</span>`;
       const classes = ['card', legal.includes(c) ? '' : 'blocked', ui.selected.includes(c) ? 'up' : '', rated[0]?.move === c ? 'best' : ''];
       return `<button class="${classes.filter(Boolean).join(' ')}" data-do="card" data-arg="${c}" aria-label="${cardName(c)}"${discarding ? ` aria-pressed="${ui.selected.includes(c)}"` : ''}${(playing && legal.includes(c)) || discarding || ui.lingering ? '' : ' aria-disabled="true"'}>${cardSvg(c)}${mark}</button>`;
     })
@@ -558,7 +567,7 @@ function settingsHtml(): string {
 }
 
 const HELP = `<p>Du spielst mit französischem Blatt nach den Turnierregeln der Internationalen Skatordnung gegen Frieda und Emil. Die Computer sehen nur ihre eigenen Karten.</p>
-  <h3>Bedienung</h3><ul><li><b>Tipp</b> zeigt in jeder Lage den besten Zug. Beim Ausspielen trägt die beste Karte einen Stern. Bei den anderen steht, wie viele Punkte (Seeger-Fabian) sie im Schnitt kosten. Die Gewinnchance gilt immer für das ganze Spiel, nicht für den Stich.</li>
+  <h3>Bedienung</h3><ul><li><b>Tipp</b> zeigt in jeder Lage den besten Zug. Beim Ausspielen trägt die beste Karte einen Stern, etwa gleich gute ein ≈. Bei den anderen steht, wie viele Punkte (Seeger-Fabian) sie im Schnitt kosten. Die Spielgewinnchance gilt für das ganze Spiel, nicht für den Stich.</li>
   <li>Nach einem Stich kannst du auf den Tisch tippen, um sofort weiterzuspielen.</li><li>Am PC: <kbd>T</kbd> Tipp, <kbd>L</kbd> letzter Stich, Karten mit <kbd>Tab</kbd> und <kbd>Enter</kbd>.</li>
   <li>Der Spielstand wird nach jeder Karte gespeichert.</li></ul>
   <h3>Wenn etwas nicht stimmt</h3><p>Das Fehlerprotokoll enthält die letzten Spielzüge und Fehler. Es bleibt auf diesem Gerät, bis du es sicherst und weitergibst.</p><div class="actions"><button data-do="log">Fehlerprotokoll sichern</button></div>
@@ -692,11 +701,20 @@ addEventListener('resize', () => {
 });
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  // the very first installation also changes the controller, but is no update
+  if (navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => (updated = true));
   navigator.serviceWorker.register('./sw.js').catch((e) => log('Offline-Modus nicht verfügbar', e));
 }
 
+/** Did this page load because startDeal() switched to a new version? */
+function fromUpdate(): boolean {
+  const flag = sessionStorage.getItem('skat.update');
+  sessionStorage.removeItem('skat.update');
+  return flag !== null;
+}
+
 log('Start', __VERSION__);
-if (data.state) {
+if (data.state && (active(data.state) || !fromUpdate())) {
   void brain.ready().catch(() => {}); // loop() reports the error
   void loop();
 } else startDeal();

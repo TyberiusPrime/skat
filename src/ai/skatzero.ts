@@ -1,7 +1,7 @@
 // The computer player: SkatZero's networks for discarding and card play, and its bidding method
 // (try many possible skats, take the value of the best game). Works on a View, so it cannot peek.
 
-import { type Card, type Contract, fullDeck, legalCards, matadors } from '../engine/cards.ts';
+import { type Card, type Contract, fullDeck, group, legalCards, matadors, rankOf, trickWinner } from '../engine/cards.ts';
 import { type Announcement, BASE, BID_VALUES, currentTrick, next, nullValue, type Player, type View } from '../engine/game.ts';
 import { encode, knownPoints, type NetInput } from './features.ts';
 import { evaluate, OBS_SIZE, type Net, type NetName } from './net.ts';
@@ -99,6 +99,17 @@ export function winChance(game: Contract, hand: boolean, ouvert: boolean, value:
   return Math.min(1, Math.max(0, p));
 }
 
+/**
+ * SkatZero's tables describe the declarer at the first card. Seen from the defence they are too
+ * optimistic for the defenders, so correct the declarer's chance by a logistic fit to 1000 deals of
+ * computer play. `progress` is the share of the 30 cards already played.
+ */
+function seenByDefence(declarerChance: number, progress: number): number {
+  const p = Math.min(0.99, Math.max(0.01, declarerChance));
+  const x = Math.log(p / (1 - p));
+  return 1 / (1 + Math.exp(-(1.102 + 0.502 * x - 0.865 * progress + 0.78 * x * progress)));
+}
+
 /** Expected value of a game for a given bid: a high bid may force schneider or make it unwinnable. */
 function valueForBid(cards: Card[], choice: GameChoice, hand: boolean, value: number, bid: number): number {
   if (choice.game === 'N') {
@@ -152,26 +163,62 @@ function rate(nets: Nets, input: NetInput, actions: Card[][]): number[] {
   return evaluate(nets[e.net], e.obs, e.history, actions.map((cards) => cards.map(e.slot)));
 }
 
-/** All legal cards, best first. */
+/** Cards closer together than this are shown as equally good. */
+export const EQUAL = 1.5;
+
+/**
+ * SkatZero only cares about winning, schneider and schwarz. Where that is settled it plays any card,
+ * even a ten into a lost trick. Replace `chosen` by a more sensible card of the same suit. Wider
+ * rules (saving points across suits) were tried and cost playing strength.
+ */
+function economical(v: View, rated: Rated<Card>[], chosen: Rated<Card>): Rated<Card> {
+  const game = v.contract!.game;
+  const suit = group(chosen.move, game);
+  if (game === 'N' || suit === 4) return chosen;
+  const table = currentTrick(v);
+  const ours = (c: Card) => {
+    const plays = [...table, { p: v.me, c }];
+    const winner = plays[trickWinner(plays.map((x) => x.c), game)].p;
+    return (winner === v.declarer) === (v.me === v.declarer);
+  };
+  const last = table.length === 2;
+  const lost = last && !ours(chosen.move);
+  const decided = chosen.chance > 0.985 || chosen.chance < 0.015;
+  const options = rated.filter((r) => {
+    if (group(r.move, game) !== suit) return false;
+    // into a lost trick the lowest card is always right, otherwise only swap equals in a decided game
+    if (lost) return !ours(r.move);
+    return r === chosen || (decided && Math.abs(r.value - chosen.value) < EQUAL && (!last || ours(r.move)));
+  });
+  const rank = (r: Rated<Card>) => (last && !lost ? -rankOf(r.move) : rankOf(r.move));
+  return options.reduce((a, b) => (rank(b) < rank(a) ? b : a), chosen);
+}
+
+/** All legal cards, the recommended one first, then by value. */
 export function ratePlays(nets: Nets, v: View): Rated<Card>[] {
   const a = v.contract!;
   const legal = legalCards(v.hand, currentTrick(v)[0]?.c, a.game);
   const defender = v.me !== v.declarer;
   // defenders were trained on -1/4 of the declarer's points
   const scale = defender ? -4 : 1;
-  return rate(nets, playInput(v), legal.map((c) => [c]))
+  const rated = rate(nets, playInput(v), legal.map((c) => [c]))
     .map((raw, i) => {
       const value = raw * scale;
       const chance = winChance(a.game, a.hand, a.ouvert, value);
-      return { move: legal[i], value, chance: defender ? 1 - chance : chance };
+      if (!defender) return { move: legal[i], value, chance };
+      return { move: legal[i], value, chance: 1 - (a.game === 'N' ? chance : seenByDefence(chance, v.trace.length / 30)) };
     })
     .sort((x, y) => (defender ? x.value - y.value : y.value - x.value));
+  const first = economical(v, rated, rated[0]);
+  return [first, ...rated.filter((r) => r !== first)];
 }
 
 export function choosePlay(nets: Nets, v: View, level: Level, random: Random = Math.random): Card {
   const rated = ratePlays(nets, v);
   const sign = v.me === v.declarer ? 1 : -1;
-  return rated[choose(rated.map((r) => sign * r.value), LEVELS[level].temperature, random)].move;
+  const { temperature } = LEVELS[level];
+  if (!temperature) return rated[0].move;
+  return economical(v, rated, rated[choose(rated.map((r) => sign * r.value), temperature, random)]).move;
 }
 
 // ---------------------------------------------------------------------------
