@@ -33,7 +33,7 @@ npm run selfplay -- 30 schwer mittel leicht   # computers against each other
 
 ## Pictures
 
-The court cards in `public/faces/` were made with an image generator (Nano Banana) and cropped with
+The court cards and the card back in `public/faces/` were made with an image generator (Nano Banana) and cropped with
 `tools/faces.py`. Everything else on the cards is drawn in `src/ui/cards.ts`.
 
 ## Publishing

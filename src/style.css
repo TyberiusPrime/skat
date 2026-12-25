@@ -106,8 +106,8 @@ main { position: relative; display: grid; grid-template-columns: 1fr 1fr; align-
 .who small { display: block; color: var(--dim); font-size: 14px; }
 .turn .who { background: rgb(255 255 255 / 0.16); }
 .solo .who b { color: var(--brass); }
-.backs { display: flex; padding-left: 26px; }
-.backs i { width: 40px; aspect-ratio: 5 / 7; margin-left: -26px; border-radius: 4px; border: 2px solid #fffefb; background: repeating-linear-gradient(45deg, #9b2335 0 4px, #7d1828 4px 8px); }
+.backs { display: flex; --b: clamp(40px, min(5.2vw, 10vh), 76px); --step: 0.34; padding-left: calc(var(--b) * (1 - var(--step))); }
+.backs i { width: var(--b); aspect-ratio: 5 / 7; margin-left: calc(var(--b) * (var(--step) - 1)); border-radius: 6.5% / 4.6%; background: url('/faces/back.webp') center / 100% 100%; box-shadow: 0 0 2px rgb(0 0 0 / 0.7); }
 .open { display: flex; --w: clamp(44px, 6.5vw, 74px); padding-left: calc(var(--w) * 0.5); }
 .open .card { margin-left: calc(var(--w) * -0.5); }
 .bubble { min-height: 38px; }
@@ -136,7 +136,7 @@ main { position: relative; display: grid; grid-template-columns: 1fr 1fr; align-
 .line { display: flex; align-items: center; gap: 8px; }
 .p2 .line { flex-direction: row-reverse; }
 .pile { display: inline-flex; align-items: center; gap: 7px; font-weight: 700; font-variant-numeric: tabular-nums; border-radius: 8px; padding: 4px 8px; }
-.pile i { width: 19px; height: 26px; border-radius: 3px; border: 2px solid #fffefb; background: #9b2335; box-shadow: 3px -2px 0 -1px #fffefb; }
+.pile i { width: 25px; height: 35px; border-radius: 2px; background: url('/faces/back.webp') center / 100% 100%; box-shadow: 3px -2px 0 -0.5px #fffefb, 3px -2px 2px rgb(0 0 0 / 0.6); }
 .pile.none { opacity: 0.45; }
 .taking .pile { opacity: 1; background: var(--brass); color: #2b1d00; animation: pulse 0.5s 0.25s ease-in-out 2; }
 .taking .who { background: rgb(255 255 255 / 0.16); }
@@ -279,8 +279,7 @@ dialog button.main:hover:enabled { background: #ffcb5c; }
   :root { font-size: 16px; }
   .totals { gap: 10px; }
   .series small:not(.build) { display: none; }
-  .backs { padding-left: 32px; }
-  .backs i { margin-left: -32px; }
+  .backs { --b: 46px; --step: 0.23; }
   .panel { padding: 12px; }
   .review .body { padding-inline: 10px; }
   .chips { gap: 2px; }

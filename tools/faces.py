@@ -1,14 +1,14 @@
 """Crop the court card pictures to the upper half of a card: python tools/faces.py <folder> [width]
 
 <folder> holds CK.jpg, SK.jpg, ... (suit C S H D, rank K Q J), each 864 x 1152 with a plain light
-background. The result, public/faces/*.webp, has a transparent background; the card (src/ui/cards.ts)
+background, and back.jpg, the card back. The result, public/faces/*.webp, has a transparent background; the card (src/ui/cards.ts)
 shows it twice, the second time turned round. Needs pillow.
 """
 
 import sys
 from pathlib import Path
 
-from PIL import Image, ImageChops, ImageDraw, ImageFilter
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps
 
 ratio = 120 / 118  # size of half a picture on the card
 # browsers paint pictures above 512 kB (4 bytes per pixel) a moment late, which flashes on redrawing
@@ -32,6 +32,19 @@ def cut_out(image: Image.Image) -> Image.Image:
     return result
 
 
+def card_back(image: Image.Image) -> Image.Image:
+    """Mirror the upper left quarter, so that the back looks the same from every side."""
+    half_width = round(image.width * 0.49)
+    half_height = round(half_width * 7 / 5)
+    x, y = image.width // 2, image.height // 2
+    quarter = image.crop((x - half_width, y - half_height, x, y))
+    result = Image.new("RGB", (2 * half_width, 2 * half_height))
+    result.paste(quarter, (0, 0))
+    result.paste(ImageOps.mirror(quarter), (half_width, 0))
+    result.paste(ImageOps.flip(result.crop((0, 0, 2 * half_width, half_height))), (0, half_height))
+    return result.resize((250, 350), Image.Resampling.LANCZOS)
+
+
 folder = Path(sys.argv[1])
 full = float(sys.argv[2]) if len(sys.argv) > 2 else 760
 target = Path(__file__).parent.parent / "public" / "faces"
@@ -42,3 +55,6 @@ for source in sorted(folder.glob("??.jpg")):
     box = [round(v) for v in (x - width / 2, y, x + width / 2, y + width / ratio)]
     image = cut_out(Image.open(source).convert("RGB")).crop(box).resize(size, Image.Resampling.LANCZOS)
     image.save(target / f"{source.stem}.webp", quality=82, method=6)
+back = folder / "back.jpg"
+if back.exists():
+    card_back(Image.open(back).convert("RGB")).save(target / "back.webp", quality=85, method=6)
