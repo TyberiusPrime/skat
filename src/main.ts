@@ -3,6 +3,7 @@
 import './style.css';
 import { Brain } from './ai/client.ts';
 import { EQUAL, type GameChoice } from './ai/skatzero.ts';
+import type { TrickChance } from './ai/trick.ts';
 import type { Hint } from './ai/worker.ts';
 import { type Card, type Contract, matadors, sortHand, sumPoints, trickWinner } from './engine/cards.ts';
 import {
@@ -359,16 +360,22 @@ function trickHtml(): string {
 }
 
 /** What the recommended card means for the trick on the table. */
-function trickOutlook(s: GameState, card: Card): string {
-  const plays = [...currentTrick(s), { p: ME, c: card }];
-  if (plays.length === 1) return '';
-  const winner = plays[trickWinner(plays.map((x) => x.c), s.contract!.game)].p;
-  const partner = s.declarer !== ME && winner !== s.declarer;
-  if (plays.length === 3) {
-    const points = sumPoints(plays.map((x) => x.c));
-    return winner === ME ? `Der Stich gehört dir (${points} Augen).` : `Der Stich geht an ${NAMES[winner]}${partner ? ', deinen Partner' : ''} (${points} Augen).`;
+function trickOutlook(s: GameState, card: Card, chance: TrickChance): string {
+  const solo = s.declarer === ME;
+  if (chance.certain) {
+    const plays = [...currentTrick(s), { p: ME, c: card }];
+    const cards = plays.map((x) => x.c);
+    const { p } = plays[trickWinner(cards, s.contract!.game)];
+    const points = plays.length === 3 ? ` (${sumPoints(cards)} Augen)` : '';
+    return p === ME ? `Der Stich gehört sicher dir${points}.` : `Der Stich geht sicher an ${NAMES[p]}${!solo && p !== s.declarer ? ', deinen Partner' : ''}${points}.`;
   }
-  return winner === ME ? 'Damit liegst du im Stich vorn.' : `Im Stich bleibt ${NAMES[winner]} vorn.`;
+  // only roughly known: steps of five
+  const about = (x: number) => (x > 0.95 ? 'über 95 %' : x < 0.05 ? 'unter 5 %' : `etwa ${5 * Math.round(20 * x)} %`);
+  if (s.contract!.game === 'N') {
+    return solo ? `Gefahr, den Stich zu bekommen: ${about(chance.declarer)}.` : `Chance, dass ${NAMES[s.declarer]} den Stich nehmen muss: ${about(chance.declarer)}.`;
+  }
+  if (solo) return `Stichgewinnchance: ${about(chance.declarer)}.`;
+  return `Stichgewinnchance mit ${NAMES[3 - s.declarer]}: ${about(1 - chance.declarer)}.`;
 }
 
 const gameChance = (p: number) => `Spielgewinnchance: ${p > 0.985 ? 'über 98' : p < 0.015 ? 'unter 2' : `etwa ${chancePercent(p)}`} %.`;
@@ -392,7 +399,7 @@ function hintHtml(): string {
     if (!b) text = `<b>${cardName(a.move)}</b> ist die einzige erlaubte Karte.`;
     else if (similar && (a.chance > 0.985 || a.chance < 0.015)) text = `${best} Das Spiel ist praktisch entschieden, so hältst du deine Augen zusammen.`;
     else text = `${best}${similar ? ' Mit ≈ markierte Karten sind etwa gleich gut.' : ''}`;
-    text += ` ${trickOutlook(data.state!, a.move)} <span>${gameChance(a.chance)}</span>`;
+    text += ` ${trickOutlook(data.state!, a.move, h.trick)} <span>${gameChance(a.chance)}</span>`;
   }
   return `<p class="advice" role="status">${text}</p>`;
 }
@@ -572,7 +579,7 @@ function settingsHtml(): string {
 }
 
 const HELP = `<p>Du spielst mit französischem Blatt nach den Turnierregeln der Internationalen Skatordnung gegen Frieda und Emil. Die Computer sehen nur ihre eigenen Karten.</p>
-  <h3>Bedienung</h3><ul><li><b>Tipp</b> zeigt in jeder Lage den besten Zug. Beim Ausspielen trägt die beste Karte einen Stern, etwa gleich gute ein ≈. Bei den anderen steht, wie viele Punkte (Seeger-Fabian) sie im Schnitt kosten. Die Spielgewinnchance gilt für das ganze Spiel, nicht für den Stich.</li>
+  <h3>Bedienung</h3><ul><li><b>Tipp</b> zeigt in jeder Lage den besten Zug. Beim Ausspielen trägt die beste Karte einen Stern, etwa gleich gute ein ≈. Bei den anderen steht, wie viele Punkte (Seeger-Fabian) sie im Schnitt kosten. Die Stichgewinnchance gilt für den Stich auf dem Tisch, die Spielgewinnchance für das ganze Spiel. Beide sind geschätzt.</li>
   <li>Nach einem Stich kannst du auf den Tisch tippen, um sofort weiterzuspielen.</li><li><b>Rückblick</b> nach dem Spiel zeigt alle Karten offen und jeden Stich noch einmal, Karte für Karte.</li><li>Am PC: <kbd>T</kbd> Tipp, <kbd>L</kbd> letzter Stich, Karten mit <kbd>Tab</kbd> und <kbd>Enter</kbd>, im Rückblick <kbd>←</kbd> und <kbd>→</kbd>.</li>
   <li>Der Spielstand wird nach jeder Karte gespeichert.</li></ul>
   <h3>Wenn etwas nicht stimmt</h3><p>Das Fehlerprotokoll enthält die letzten Spielzüge und Fehler. Es bleibt auf diesem Gerät, bis du es sicherst und weitergibst.</p><div class="actions"><button data-do="log">Fehlerprotokoll sichern</button></div>

@@ -163,6 +163,14 @@ function rate(nets: Nets, input: NetInput, actions: Card[][]): number[] {
   return evaluate(nets[e.net], e.obs, e.history, actions.map((cards) => cards.map(e.slot)));
 }
 
+/** The declarer's winning chance before the first card, given the ten cards in hand and the skat. */
+export function openingChance(nets: Nets, v: View, hand: Card[], skat: Card[]): number {
+  const { game, hand: handGame, ouvert } = v.contract!;
+  const start: View = { ...v, me: v.declarer as Player, hand, skat: handGame ? [] : skat, open: [], trace: [], taken: [0, 0] };
+  const values = rate(nets, playInput(start), hand.map((c) => [c]));
+  return winChance(game, handGame, ouvert, Math.max(...values));
+}
+
 /** Cards closer together than this are shown as equally good. */
 export const EQUAL = 1.5;
 

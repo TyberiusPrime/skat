@@ -4,12 +4,13 @@ import type { Action, View } from '../engine/game.ts';
 import { decide, type Memory } from './player.ts';
 import { OBS_SIZE, parseNet, type NetName } from './net.ts';
 import { equalise, handOrSkat, LEVELS, prospects, rateGames, ratePlays, type GameAdvice, type HandAdvice, type Level, type Nets, type Rated } from './skatzero.ts';
+import { trickChance, type TrickChance } from './trick.ts';
 
 export type Hint =
   | { t: 'bid'; limit: number; game: GameAdvice['choice'] }
   | { t: 'skat'; advice: HandAdvice }
   | { t: 'declare'; games: GameAdvice[] }
-  | { t: 'play'; cards: Rated<number>[] };
+  | { t: 'play'; cards: Rated<number>[]; trick: TrickChance };
 
 export type Request =
   | { op: 'load'; base: string }
@@ -41,6 +42,11 @@ async function loadNets(base: string): Promise<void> {
   nets = Object.fromEntries(entries) as Nets;
 }
 
+function playHint(n: Nets, view: View): Hint {
+  const cards = equalise(view, ratePlays(n, view));
+  return { t: 'play', cards, trick: trickChance(n, view, cards[0].move, 60) };
+}
+
 function hint(n: Nets, view: View): Hint {
   const { skats } = LEVELS.schwer;
   switch (view.phase) {
@@ -53,7 +59,7 @@ function hint(n: Nets, view: View): Hint {
     case 'declare':
       return view.hand.length === 10 ? { t: 'skat', advice: handOrSkat(n, view, skats) } : { t: 'declare', games: rateGames(n, view) };
     case 'play':
-      return { t: 'play', cards: equalise(view, ratePlays(n, view)) };
+      return playHint(n, view);
     default:
       throw new Error(`Kein Tipp in Phase ${view.phase}`);
   }
