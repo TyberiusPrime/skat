@@ -521,7 +521,7 @@ function render(): void {
   const mine = s.declarer === ME ? 'Alleinspieler' : s.dealer === ME ? 'Geber' : next(s.dealer) === ME && s.phase === 'bid' ? 'Vorhand' : '';
   app.innerHTML = `
     <header><button data-do="menu" aria-label="Menü" class="icon"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
-      <span class="series">Spiel ${number}<small> von ${SERIES}</small></span>
+      <span class="series">Spiel ${number}<small> von ${SERIES}</small><small class="build">${__VERSION__.split(' (')[0]}</small></span>
       ${s.contract ? `<strong class="contract">${gameLabel(s.contract)}<small>${s.declarer === ME ? 'du' : NAMES[s.declarer]}, gereizt ${s.bidding.value}</small></strong>` : `<strong class="contract">${s.phase === 'bid' ? (s.bidding.value ? `Reizen: ${s.bidding.value}` : 'Reizen') : ''}</strong>`}
       <button class="totals" data-do="list" aria-label="Liste öffnen">${NAMES.map((n, p) => `<span><small>${n}</small> ${totals[p]}</span>`).join('')}</button></header>
     <main>${seatHtml(1)}${seatHtml(2)}<div class="centre">${trickHtml()}${panelHtml()}</div></main>
@@ -571,7 +571,7 @@ const HELP = `<p>Du spielst mit französischem Blatt nach den Turnierregeln der 
   <li>Nach einem Stich kannst du auf den Tisch tippen, um sofort weiterzuspielen.</li><li>Am PC: <kbd>T</kbd> Tipp, <kbd>L</kbd> letzter Stich, Karten mit <kbd>Tab</kbd> und <kbd>Enter</kbd>.</li>
   <li>Der Spielstand wird nach jeder Karte gespeichert.</li></ul>
   <h3>Wenn etwas nicht stimmt</h3><p>Das Fehlerprotokoll enthält die letzten Spielzüge und Fehler. Es bleibt auf diesem Gerät, bis du es sicherst und weitergibst.</p><div class="actions"><button data-do="log">Fehlerprotokoll sichern</button></div>
-  <h3>Über</h3><p>Die Computerspieler nutzen <a href="https://github.com/Jimboom7/SkatZero" target="_blank" rel="noopener">SkatZero</a> (MIT-Lizenz). Version ${__VERSION__}.</p>`;
+  <h3>Über</h3><p>Die Computerspieler nutzen <a href="https://github.com/Jimboom7/SkatZero" target="_blank" rel="noopener">SkatZero</a> (MIT-Lizenz). ${__VERSION__}.</p>`;
 
 function openModal(which: typeof ui.modal): void {
   ui.modal = which;
@@ -580,7 +580,7 @@ function openModal(which: typeof ui.modal): void {
   let body = '';
   if (which === 'menu') {
     title = 'Skat';
-    body = `<nav>${button('settings', 'Einstellungen')}${button('stats', 'Statistik', { arg: ui.statsFilter })}${button('list', 'Liste')}${button('help', 'Hilfe')}</nav>`;
+    body = `<nav>${button('settings', 'Einstellungen')}${button('stats', 'Statistik', { arg: ui.statsFilter })}${button('list', 'Liste')}${button('help', 'Hilfe')}</nav><p class="version">${__VERSION__}</p>`;
   } else if (which === 'list') [title, body] = ['Liste', listHtml()];
   else if (which === 'stats') [title, body] = ['Statistik', statsHtml(data.history, ui.statsFilter)];
   else if (which === 'settings') [title, body] = ['Einstellungen', settingsHtml()];

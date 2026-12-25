@@ -69,7 +69,9 @@ button[aria-pressed='true'] { box-shadow: inset 0 0 0 3px var(--brass); }
 /* top bar */
 header { display: flex; align-items: center; gap: 14px; padding: 4px 10px; background: var(--felt-dark); }
 header small { color: var(--dim); font-weight: 400; font-size: 14px; }
-.series { white-space: nowrap; font-weight: 600; }
+.series { white-space: nowrap; font-weight: 600; line-height: 1.2; }
+.series .build { display: block; }
+.version { margin-top: 14px; text-align: center; color: #4c5a57; font-size: 15px; }
 .contract { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 21px; }
 .contract svg { background: var(--paper); border-radius: 5px; padding: 3px; }
 .totals { display: flex; align-items: center; gap: 16px; background: none; padding: 4px 8px; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -237,7 +239,7 @@ td.changed { font-weight: 700; }
 @media (max-width: 520px) {
   :root { font-size: 16px; }
   .totals { gap: 10px; }
-  .series small { display: none; }
+  .series small:not(.build) { display: none; }
   .backs { padding-left: 32px; }
   .backs i { margin-left: -32px; }
   .panel { padding: 12px; }

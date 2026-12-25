@@ -1,9 +1,13 @@
+import { execSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 
-const version = `${new Date().toISOString().slice(0, 10)} ${(process.env.GITHUB_SHA ?? 'lokal').slice(0, 7)}`;
+// The build number is the number of commits, so it grows with every commit (needs the full history).
+const git = (args: string) => execSync(`git ${args}`, { encoding: 'utf8' }).trim();
+if (git('rev-parse --is-shallow-repository') === 'true') throw new Error('Build number needs the full git history');
+const version = `Build ${git('rev-list --count HEAD')} (${git('log -1 --format=%cs')}, ${git('rev-parse --short=7 HEAD')}${git('status --porcelain') ? ', geändert' : ''})`;
 
 /** Write dist/sw.js with the list of built files; its version changes whenever a file does. */
 function serviceWorker(): Plugin {
