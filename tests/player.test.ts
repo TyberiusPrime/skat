@@ -80,3 +80,9 @@ test('cards that do the same job are rated the same', () => {
   const c = value({ hand, trace: [...trace, ...cards('DA SJ DT').map((x, i) => ({ p: i as Player, c: x }))] });
   assert.equal(c('CJ'), c('HJ'));
 });
+
+test('the dealer is not talked into a hand game by hoping for friendly leads', () => {
+  const v = view({ phase: 'bid', dealer: 0, bidValue: 0, bids: [0, 0, 0], hand: cards('HJ DJ HA HT H9 H7 SA S9 DK D8') });
+  const { limit } = prospects(nets, v, 40);
+  assert.ok(limit >= 18 && limit <= 40, String(limit));
+});

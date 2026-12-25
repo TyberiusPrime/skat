@@ -270,8 +270,9 @@ function handValue(nets: Nets, v: View, choice: GameChoice): number {
   if (input.forehand === 0) return best(input);
   const unseen = fullDeck().filter((c) => !v.hand.includes(c));
   const values = unseen.map((c) => best({ ...input, trace: [{ p: 2, c }] })).sort((a, b) => a - b);
-  // as in the original: middlehand is judged by the worst leads, rearhand by the friendly ones
-  return input.forehand === 2 ? mean(values.slice(0, 5)) : mean(values.slice(-10));
+  // Middlehand is judged by the worst leads as in the original. Rearhand by the average: the original
+  // takes the friendliest leads there and bids 72 on hands that are worth 30.
+  return input.forehand === 2 ? mean(values.slice(0, 5)) : mean(values);
 }
 
 interface Discard {
